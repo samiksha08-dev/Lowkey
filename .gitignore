@@ -50,3 +50,6 @@ sample_data/
 app/src/main/assets/lowkey_model_b_onnx_metadata.json
 
 app/src/main/assets/lowkey_model_b_compact.onnx
+# Experimental participant data - never upload
+friend_test_2026-11-12/
+friend_test_new/
