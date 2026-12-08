@@ -1,3 +1,27 @@
 <resources>
     <string name="app_name">Lowkey</string>
+
+    <!-- Accessibility & Appearance -->
+    <string name="accessibility_title">Accessibility</string>
+    <string name="accessibility_breadcrumb">LOWKEY  /  ACCESSIBILITY</string>
+    <string name="accessibility_subtitle">Adjust visual and display preferences for comfortable viewing.</string>
+    <string name="accessibility_row_title">Accessibility</string>
+    <string name="accessibility_row_subtitle_light">Appearance • Light Mode</string>
+    <string name="accessibility_row_subtitle_dark">Appearance • Dark Mode</string>
+    <string name="accessibility_row_action">Appearance  ›</string>
+    <string name="accessibility_row_desc">Open Accessibility and Appearance settings</string>
+    <string name="preferences_section_header">PREFERENCES</string>
+    <string name="display_accessibility_section_header">DISPLAY &amp; ACCESSIBILITY</string>
+    <string name="appearance_section_header">APPEARANCE</string>
+    <string name="theme_toggle_title">Dark Mode</string>
+    <string name="theme_toggle_desc">Switch between Light Mode and Dark Mode</string>
+    <string name="theme_status_light">Currently using Light Mode</string>
+    <string name="theme_status_dark">Currently using Dark Mode</string>
+    <string name="theme_selection_label">THEME SELECTION</string>
+    <string name="light_mode_title">Light Mode</string>
+    <string name="light_mode_desc">Light background with dark, readable text</string>
+    <string name="dark_mode_title">Dark Mode</string>
+    <string name="dark_mode_desc">Charcoal background for comfortable low-light viewing</string>
+    <string name="appearance_footer_note">Your selected theme applies across all LOWKEY screens and is saved automatically.</string>
+    <string name="action_back">Back</string>
 </resources>

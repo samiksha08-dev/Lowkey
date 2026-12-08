@@ -6,26 +6,51 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.edit
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class ProfileActivity : AppCompatActivity() {
+
+    private lateinit var profileName: TextView
+    private lateinit var profileEmail: TextView
+    private lateinit var detailName: TextView
+    private lateinit var detailEmail: TextView
+    private lateinit var accessibilitySummary: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContentView(R.layout.activity_profile)
 
-        val profileName =
-            findViewById<TextView>(R.id.tvProfileName)
+        ViewCompat.setOnApplyWindowInsetsListener(
+            findViewById(R.id.profileRoot)
+        ) { view, insets ->
+            val systemBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars()
+            )
+            view.setPadding(
+                systemBars.left,
+                systemBars.top,
+                systemBars.right,
+                systemBars.bottom
+            )
+            insets
+        }
 
-        val profileEmail =
-            findViewById<TextView>(R.id.tvProfileEmail)
+        profileName =
+            findViewById(R.id.tvProfileName)
 
-        val detailName =
-            findViewById<TextView>(R.id.tvDetailName)
+        profileEmail =
+            findViewById(R.id.tvProfileEmail)
 
-        val detailEmail =
-            findViewById<TextView>(R.id.tvDetailEmail)
+        detailName =
+            findViewById(R.id.tvDetailName)
+
+        detailEmail =
+            findViewById(R.id.tvDetailEmail)
+
+        accessibilitySummary =
+            findViewById(R.id.tvAccessibilityThemeSummary)
 
         val homeTab =
             findViewById<TextView>(R.id.profileNavHome)
@@ -36,6 +61,12 @@ class ProfileActivity : AppCompatActivity() {
         val biometricRow =
             findViewById<LinearLayout>(R.id.rowBiometric)
 
+        val accessibilityRow =
+            findViewById<LinearLayout>(R.id.rowAccessibility)
+
+        val editProfileIcon =
+            findViewById<TextView>(R.id.tvEditProfile)
+
         val editProfile =
             findViewById<Button>(R.id.btnEditProfile)
 
@@ -45,22 +76,7 @@ class ProfileActivity : AppCompatActivity() {
         val logout =
             findViewById<Button>(R.id.btnLogout)
 
-        val preferences = getSharedPreferences(
-            "LowkeyUser",
-            MODE_PRIVATE
-        )
-
-        val name =
-            preferences.getString("name", "User")
-
-        val email =
-            preferences.getString("email", "Not available")
-
-        profileName.text = name
-        profileEmail.text = email
-
-        detailName.text = name
-        detailEmail.text = email
+        refreshProfileUi()
 
         // HOME
         homeTab.setOnClickListener {
@@ -73,6 +89,12 @@ class ProfileActivity : AppCompatActivity() {
         }
 
         // EDIT PROFILE
+        editProfileIcon.setOnClickListener {
+            startActivity(
+                Intent(this, EditProfileActivity::class.java)
+            )
+        }
+
         editProfile.setOnClickListener {
 
             startActivity(
@@ -96,6 +118,14 @@ class ProfileActivity : AppCompatActivity() {
             )
         }
 
+        // ACCESSIBILITY & APPEARANCE
+        accessibilityRow.setOnClickListener {
+
+            startActivity(
+                Intent(this, AccessibilityActivity::class.java)
+            )
+        }
+
         // CHANGE PASSWORD
         changePassword.setOnClickListener {
 
@@ -106,6 +136,11 @@ class ProfileActivity : AppCompatActivity() {
 
         // LOG OUT
         logout.setOnClickListener {
+
+            val preferences = getSharedPreferences(
+                "LowkeyUser",
+                MODE_PRIVATE
+            )
 
             preferences.edit()
                 .putBoolean("isLoggedIn", false)
@@ -123,5 +158,40 @@ class ProfileActivity : AppCompatActivity() {
             startActivity(intent)
             finish()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::profileName.isInitialized) {
+            refreshProfileUi()
+        }
+    }
+
+    private fun refreshProfileUi() {
+        val preferences = getSharedPreferences(
+            "LowkeyUser",
+            MODE_PRIVATE
+        )
+
+        val name =
+            preferences.getString("name", "User")
+
+        val email =
+            preferences.getString("email", "Not available")
+
+        profileName.text = name
+        profileEmail.text = email
+
+        detailName.text = name
+        detailEmail.text = email
+
+        val isDark = ThemeManager.isDarkMode(this)
+        accessibilitySummary.setText(
+            if (isDark) {
+                R.string.accessibility_row_subtitle_dark
+            } else {
+                R.string.accessibility_row_subtitle_light
+            }
+        )
     }
 }

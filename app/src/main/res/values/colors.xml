@@ -1,13 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
+    <!-- Surfaces & backgrounds (Light Mode) -->
     <color name="screen_background">#F4F9FC</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="surface_elevated">#EAF3F8</color>
+    <color name="surface_input">#FFFFFF</color>
+    <color name="nav_bar_bg">#FFFFFF</color>
+
+    <!-- Borders & dividers -->
+    <color name="border_subtle">#D6E5EE</color>
+    <color name="divider_color">#E2EEF5</color>
+
+    <!-- Typography -->
     <color name="primary_text">#16222B</color>
-    <color name="secondary_text">#60727E</color>
+    <color name="secondary_text">#566875</color>
+    <color name="muted_text">#708390</color>
 
+    <!-- Brand blue/grey accents -->
     <color name="accent_blue">#239BC0</color>
+    <color name="accent_text">#1B7D9E</color>
+    <color name="accent_surface">#E3F2F8</color>
+    <color name="accent_border">#B8DCE8</color>
+
+    <!-- Buttons -->
     <color name="button_text">#FFFFFF</color>
-
     <color name="button_secondary">#E5F3F8</color>
+    <color name="button_secondary_text">#1B7D9E</color>
+    <color name="button_danger_bg">#FCEAEA</color>
+    <color name="button_danger_text">#B42318</color>
 
+    <!-- Controls & status -->
+    <color name="switch_track_off">#CBD9E2</color>
+    <color name="switch_thumb">#FFFFFF</color>
+    <color name="progress_track">#DCEAF2</color>
+    <color name="status_on_text">#1E8E5A</color>
+    <color name="status_off_text">#566875</color>
+
+    <!-- Brand illustrations & glow -->
+    <color name="glow_start">#7FD7EF</color>
+    <color name="glow_center">#BFEAF5</color>
+    <color name="shield_arc">#BDEFF8</color>
+    <color name="shield_arc_soft">#D7F7FC</color>
+    <color name="shield_fill">#EAFBFF</color>
+    <color name="shield_stroke">#63C7DF</color>
+    <color name="shield_inner">#A8E5F1</color>
 </resources>

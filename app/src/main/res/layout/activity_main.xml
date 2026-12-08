@@ -51,7 +51,7 @@
                 android:paddingEnd="12dp"
                 android:paddingBottom="7dp"
                 android:text="ZERO-TRUST SECURITY"
-                android:textColor="@color/accent_blue"
+                android:textColor="@color/accent_text"
                 android:textSize="10sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.14" />
@@ -113,7 +113,7 @@
                 android:layout_marginTop="0dp"
                 android:gravity="center"
                 android:text="YOUR DEVICE. YOUR IDENTITY. YOUR CONTROL."
-                android:textColor="@color/accent_blue"
+                android:textColor="@color/accent_text"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.06" />
@@ -125,6 +125,7 @@
                 android:layout_marginTop="25dp"
                 android:background="@drawable/bg_primary_button"
                 android:backgroundTint="@null"
+                app:backgroundTint="@null"
                 android:elevation="3dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
@@ -147,7 +148,7 @@
                 android:insetBottom="0dp"
                 android:text="CREATE ACCOUNT"
                 android:textAllCaps="false"
-                android:textColor="@color/accent_blue"
+                android:textColor="@color/button_secondary_text"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 

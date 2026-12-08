@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <style name="Base.Theme.Lowkey" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/screen_background</item>
+        <item name="android:colorBackground">@color/screen_background</item>
+
+        <item name="android:statusBarColor">@color/screen_background</item>
+        <item name="android:navigationBarColor">@color/screen_background</item>
+
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+
+        <!-- Material colors -->
+        <item name="colorPrimary">@color/accent_blue</item>
+        <item name="colorOnPrimary">@color/button_text</item>
+        <item name="colorSecondary">@color/accent_blue</item>
+        <item name="colorOnSecondary">@color/button_text</item>
+
+        <!-- Surface & text colors (used by dialogs, menus, and controls) -->
+        <item name="colorSurface">@color/surface_card</item>
+        <item name="colorOnSurface">@color/primary_text</item>
+        <item name="colorSurfaceVariant">@color/surface_elevated</item>
+        <item name="colorOnSurfaceVariant">@color/secondary_text</item>
+        <item name="colorOutline">@color/border_subtle</item>
+        <item name="android:textColorPrimary">@color/primary_text</item>
+        <item name="android:textColorSecondary">@color/secondary_text</item>
+        <item name="colorControlActivated">@color/accent_blue</item>
+    </style>
+
+    <style name="LowkeyPopupMenuTheme" parent="ThemeOverlay.AppCompat.Dark">
+        <item name="popupMenuStyle">@style/LowkeyPopupMenuWidget</item>
+        <item name="android:textColorPrimary">@color/primary_text</item>
+        <item name="android:colorAccent">@color/accent_blue</item>
+    </style>
+
+</resources>

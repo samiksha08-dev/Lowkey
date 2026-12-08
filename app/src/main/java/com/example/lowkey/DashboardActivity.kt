@@ -3,7 +3,6 @@ package com.example.lowkey
 
 import android.content.ComponentName
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -325,6 +324,14 @@ class DashboardActivity : AppCompatActivity() {
                     true
                 }
 
+            popupMenu.menu.add("Accessibility")
+                .setOnMenuItemClickListener {
+                    startActivity(
+                        Intent(this, AccessibilityActivity::class.java)
+                    )
+                    true
+                }
+
             popupMenu.show()
         }
     }
@@ -432,7 +439,7 @@ class DashboardActivity : AppCompatActivity() {
 
             monitoringState.text = "ON"
             monitoringState.setTextColor(
-                Color.rgb(45, 170, 105)
+                ContextCompat.getColor(this, R.color.status_on_text)
             )
 
             confidenceScore.text = "92%"
@@ -446,7 +453,7 @@ class DashboardActivity : AppCompatActivity() {
 
             monitoringState.text = "OFF"
             monitoringState.setTextColor(
-                Color.rgb(96, 114, 126)
+                ContextCompat.getColor(this, R.color.status_off_text)
             )
 
             confidenceScore.text = "--"

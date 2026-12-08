@@ -7,6 +7,7 @@
 
 
     <application
+        android:name=".LowkeyApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -47,6 +48,9 @@
             android:name=".EditProfileActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".AccessibilityActivity"
+            android:exported="false" />
         <activity
             android:name=".PinActivity"
             android:exported="false"
