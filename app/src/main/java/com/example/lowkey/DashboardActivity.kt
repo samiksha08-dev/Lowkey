@@ -1,4 +1,3 @@
-
 package com.example.lowkey
 
 import android.content.ComponentName
@@ -21,6 +20,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 import com.example.lowkey.accelerometer.MonitoringService
+import com.example.lowkey.security.OwnerAuthManager
 import com.example.lowkey.security.ProtectionOverlayService
 import com.example.lowkey.tap.TapDatabaseHelper
 import com.example.lowkey.tap.TapMonitoringService
@@ -38,6 +38,14 @@ class DashboardActivity : AppCompatActivity() {
     private lateinit var tapDatabase: TapDatabaseHelper
     private lateinit var tvTapCount: TextView
     private lateinit var tvScrollCount: TextView
+    private lateinit var monitoringSwitchView: SwitchCompat
+    private lateinit var monitoringStateView: TextView
+    private lateinit var confidenceScoreView: TextView
+    private lateinit var verificationStatusView: TextView
+    private lateinit var protectedAppsView: TextView
+    private lateinit var alertsView: TextView
+    private lateinit var todayChecksView: TextView
+    private lateinit var progressConfidenceView: ProgressBar
 
     private fun isTapAccessibilityServiceEnabled(): Boolean {
         val expectedService = ComponentName(
@@ -101,6 +109,9 @@ class DashboardActivity : AppCompatActivity() {
         }
 
         // Test Protection independently of behavioural monitoring.
+        //   Tap        -> shows the overlay directly.
+        //   Long-press -> sends fake impostor windows through the trust meter
+        //                 (needs Monitoring ON) to test detect -> protect.
         val btnTestProtection =
             findViewById<Button>(R.id.btnTestProtection)
 
@@ -123,6 +134,13 @@ class DashboardActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
+            if (!OwnerAuthManager.hasOwnerPin(this) &&
+                !OwnerAuthManager.isDeviceCredentialAvailable(this)
+            ) {
+                showOwnerPinRequiredDialog()
+                return@setOnClickListener
+            }
+
             try {
                 startService(
                     Intent(
@@ -133,7 +151,7 @@ class DashboardActivity : AppCompatActivity() {
 
                 Toast.makeText(
                     this,
-                    "Test Protection triggered",
+                    "Test Protection triggered (long-press tests the full detection path)",
                     Toast.LENGTH_SHORT
                 ).show()
 
@@ -146,6 +164,53 @@ class DashboardActivity : AppCompatActivity() {
                     Toast.LENGTH_LONG
                 ).show()
             }
+        }
+
+        btnTestProtection.setOnLongClickListener {
+
+            if (!isMonitoring) {
+                Toast.makeText(
+                    this,
+                    "Turn Monitoring ON first",
+                    Toast.LENGTH_LONG
+                ).show()
+
+                return@setOnLongClickListener true
+            }
+
+            if (!Settings.canDrawOverlays(this)) {
+                Toast.makeText(
+                    this,
+                    "Please enable overlay permission first",
+                    Toast.LENGTH_LONG
+                ).show()
+
+                return@setOnLongClickListener true
+            }
+
+            try {
+                startService(
+                    Intent(this, MonitoringService::class.java)
+                        .setAction(MonitoringService.ACTION_TEST_METER)
+                )
+
+                Toast.makeText(
+                    this,
+                    "Sent fake impostor windows to the trust meter",
+                    Toast.LENGTH_SHORT
+                ).show()
+
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to start trust meter test", e)
+
+                Toast.makeText(
+                    this,
+                    "Test error: ${e.message}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+
+            true
         }
 
         // Dashboard views
@@ -163,6 +228,15 @@ class DashboardActivity : AppCompatActivity() {
 
         tvTapCount = findViewById(R.id.tvTapCount)
         tvScrollCount = findViewById(R.id.tvScrollCount)
+
+        monitoringStateView = monitoringState
+        monitoringSwitchView = monitoringSwitch
+        confidenceScoreView = confidenceScore
+        verificationStatusView = verificationStatus
+        protectedAppsView = protectedApps
+        alertsView = alerts
+        todayChecksView = todayChecks
+        progressConfidenceView = progressConfidence
 
         val preferences = getSharedPreferences(
             PREFS_NAME,
@@ -195,6 +269,14 @@ class DashboardActivity : AppCompatActivity() {
         monitoringSwitch.setOnCheckedChangeListener { _, checked ->
 
             if (isMonitoring == checked) {
+                return@setOnCheckedChangeListener
+            }
+
+            if (checked && !OwnerAuthManager.hasSecureMonitoringCredential(this)) {
+                isMonitoring = false
+                saveMonitoringState(false)
+                monitoringSwitch.isChecked = false
+                showOwnerPinRequiredDialog()
                 return@setOnCheckedChangeListener
             }
 
@@ -332,6 +414,23 @@ class DashboardActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
 
+        val savedMonitoring = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getBoolean(MONITORING_KEY, false)
+        if (::monitoringSwitchView.isInitialized && isMonitoring != savedMonitoring) {
+            isMonitoring = savedMonitoring
+            monitoringSwitchView.isChecked = savedMonitoring
+            updateDashboard(
+                enabled = savedMonitoring,
+                monitoringState = monitoringStateView,
+                confidenceScore = confidenceScoreView,
+                verificationStatus = verificationStatusView,
+                protectedApps = protectedAppsView,
+                alerts = alertsView,
+                todayChecks = todayChecksView,
+                progressConfidence = progressConfidenceView
+            )
+        }
+
         if (
             ::tapDatabase.isInitialized &&
             ::tvTapCount.isInitialized &&
@@ -339,6 +438,20 @@ class DashboardActivity : AppCompatActivity() {
         ) {
             refreshTapScrollCounts()
         }
+    }
+
+    private fun showOwnerPinRequiredDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Owner PIN Required")
+            .setMessage(
+                "Please configure a 4-digit Owner PIN in Profile → PIN before enabling " +
+                    "monitoring or protection so you can always verify and unlock your screen."
+            )
+            .setPositiveButton("Set Up PIN") { _, _ ->
+                startActivity(Intent(this, PinActivity::class.java))
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun refreshTapScrollCounts() {

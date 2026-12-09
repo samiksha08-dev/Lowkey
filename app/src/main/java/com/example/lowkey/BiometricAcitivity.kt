@@ -9,42 +9,26 @@ import androidx.appcompat.widget.SwitchCompat
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import com.example.lowkey.security.OwnerAuthManager
 
 class BiometricActivity : AppCompatActivity() {
 
+    private lateinit var biometricSwitch: SwitchCompat
+    private lateinit var statusText: TextView
     private lateinit var biometricPrompt: BiometricPrompt
     private lateinit var promptInfo: BiometricPrompt.PromptInfo
+    private var suppressSwitchCallback = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContentView(R.layout.activity_biometric)
 
-        val biometricSwitch =
-            findViewById<SwitchCompat>(R.id.switchBiometric)
+        biometricSwitch = findViewById(R.id.switchBiometric)
+        statusText = findViewById(R.id.tvBiometricStatus)
+        val testButton = findViewById<Button>(R.id.btnTestBiometric)
 
-        val statusText =
-            findViewById<TextView>(R.id.tvBiometricStatus)
-
-        val testButton =
-            findViewById<Button>(R.id.btnTestBiometric)
-
-        val preferences = getSharedPreferences(
-            "LowkeyUser",
-            MODE_PRIVATE
-        )
-
-        val isEnabled =
-            preferences.getBoolean("biometric_enabled", false)
-
-        biometricSwitch.isChecked = isEnabled
-
-        statusText.text =
-            if (isEnabled) {
-                "Biometric is enabled"
-            } else {
-                "Biometric is not enabled"
-            }
+        refreshBiometricStatus()
 
         val executor = ContextCompat.getMainExecutor(this)
 
@@ -57,15 +41,8 @@ class BiometricActivity : AppCompatActivity() {
                     result: BiometricPrompt.AuthenticationResult
                 ) {
                     super.onAuthenticationSucceeded(result)
-
-                    preferences.edit()
-                        .putBoolean("biometric_enabled", true)
-                        .apply()
-
-                    biometricSwitch.isChecked = true
-
-                    statusText.text = "Biometric is enabled"
-
+                    OwnerAuthManager.setBiometricEnabled(this@BiometricActivity, true)
+                    refreshBiometricStatus()
                     Toast.makeText(
                         this@BiometricActivity,
                         "Biometric enabled successfully",
@@ -75,7 +52,6 @@ class BiometricActivity : AppCompatActivity() {
 
                 override fun onAuthenticationFailed() {
                     super.onAuthenticationFailed()
-
                     Toast.makeText(
                         this@BiometricActivity,
                         "Fingerprint not recognised",
@@ -87,17 +63,8 @@ class BiometricActivity : AppCompatActivity() {
                     errorCode: Int,
                     errString: CharSequence
                 ) {
-                    super.onAuthenticationError(
-                        errorCode,
-                        errString
-                    )
-
-                    biometricSwitch.isChecked =
-                        preferences.getBoolean(
-                            "biometric_enabled",
-                            false
-                        )
-
+                    super.onAuthenticationError(errorCode, errString)
+                    refreshBiometricStatus()
                     Toast.makeText(
                         this@BiometricActivity,
                         errString,
@@ -109,32 +76,22 @@ class BiometricActivity : AppCompatActivity() {
 
         promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Verify your identity")
-            .setSubtitle("Use your fingerprint")
+            .setSubtitle("Use your fingerprint to enable LOWKEY biometric unlock")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
             .setNegativeButtonText("Cancel")
             .build()
 
         biometricSwitch.setOnCheckedChangeListener { _, checked ->
+            if (suppressSwitchCallback) return@setOnCheckedChangeListener
 
             if (checked) {
-
-                val biometricManager =
-                    BiometricManager.from(this)
-
-                val canAuthenticate =
-                    biometricManager.canAuthenticate(
-                        BiometricManager.Authenticators.BIOMETRIC_STRONG
-                    )
-
-                when (canAuthenticate) {
-
+                when (OwnerAuthManager.getBiometricCapability(this)) {
                     BiometricManager.BIOMETRIC_SUCCESS -> {
                         biometricPrompt.authenticate(promptInfo)
                     }
 
                     BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> {
-
-                        biometricSwitch.isChecked = false
-
+                        setSwitchCheckedSilently(false)
                         Toast.makeText(
                             this,
                             "Biometric hardware not available",
@@ -143,9 +100,7 @@ class BiometricActivity : AppCompatActivity() {
                     }
 
                     BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
-
-                        biometricSwitch.isChecked = false
-
+                        setSwitchCheckedSilently(false)
                         Toast.makeText(
                             this,
                             "Please register a fingerprint on your phone first",
@@ -154,9 +109,7 @@ class BiometricActivity : AppCompatActivity() {
                     }
 
                     else -> {
-
-                        biometricSwitch.isChecked = false
-
+                        setSwitchCheckedSilently(false)
                         Toast.makeText(
                             this,
                             "Biometric authentication is unavailable",
@@ -164,16 +117,9 @@ class BiometricActivity : AppCompatActivity() {
                         ).show()
                     }
                 }
-
             } else {
-
-                preferences.edit()
-                    .putBoolean("biometric_enabled", false)
-                    .apply()
-
-                statusText.text =
-                    "Biometric is not enabled"
-
+                OwnerAuthManager.setBiometricEnabled(this, false)
+                refreshBiometricStatus()
                 Toast.makeText(
                     this,
                     "Biometric disabled",
@@ -183,29 +129,38 @@ class BiometricActivity : AppCompatActivity() {
         }
 
         testButton.setOnClickListener {
-
-            val biometricManager =
-                BiometricManager.from(this)
-
-            val canAuthenticate =
-                biometricManager.canAuthenticate(
-                    BiometricManager.Authenticators.BIOMETRIC_STRONG
-                )
-
-            if (canAuthenticate ==
-                BiometricManager.BIOMETRIC_SUCCESS
-            ) {
-
+            if (OwnerAuthManager.isFingerprintEnrolledAndAvailable(this)) {
                 biometricPrompt.authenticate(promptInfo)
-
             } else {
-
                 Toast.makeText(
                     this,
-                    "Biometric authentication is unavailable",
-                    Toast.LENGTH_SHORT
+                    "Please register a fingerprint on your phone first",
+                    Toast.LENGTH_LONG
                 ).show()
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshBiometricStatus()
+    }
+
+    private fun setSwitchCheckedSilently(checked: Boolean) {
+        suppressSwitchCallback = true
+        biometricSwitch.isChecked = checked
+        suppressSwitchCallback = false
+    }
+
+    private fun refreshBiometricStatus() {
+        val enabled = OwnerAuthManager.isBiometricEnabled(this)
+        val enrolled = OwnerAuthManager.isFingerprintEnrolledAndAvailable(this)
+        setSwitchCheckedSilently(enabled)
+        statusText.text = when {
+            enabled && enrolled -> "Biometric unlock is enabled and ready"
+            enabled && !enrolled -> "Biometric is enabled, but no fingerprint is enrolled on this device"
+            !enrolled -> "No fingerprint enrolled in Android Settings"
+            else -> "Biometric is not enabled"
         }
     }
 }

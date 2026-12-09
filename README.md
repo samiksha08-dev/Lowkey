@@ -1,184 +1,107 @@
 # LOWKEY — Zero-Trust Dynamic Behavioural Authentication Framework
 
-LOWKEY is an Android research prototype that explores continuous behavioural authentication using interaction and motion signals. It collects selected behavioural events while monitoring is enabled, converts them into time-windowed features, and evaluates those features with an on-device machine-learning model.
+LOWKEY is an Android research prototype that explores continuous behavioural authentication using interaction and motion signals. It collects selected behavioural events while monitoring is enabled, converts them into 10-second feature windows, and evaluates those windows with on-device ONNX inference.
 
-> **Project status:** Under active development. LOWKEY is an academic prototype, not a production-ready security product. Its current model has not been validated across enough users and sessions to support claims of reliable identity recognition.
+> **Project status:** Under active development. LOWKEY is an academic research prototype, not a production security product. For local model provisioning and build instructions, see [MODEL_SETUP.md](MODEL_SETUP.md).
 
 ## Overview
 
 The project combines three main components:
 
-1. **Android Data Collection:** Accelerometer readings and accessibility-based tap and scroll events are collected while monitoring is enabled and the required Android permissions and services are active.
-2. **Behavioural Feature Engineering and Model Development:** Collected data is cleaned and converted into 10-second windows for model training and evaluation.
-3. **On-Device Inference:** The Android app loads a compact ONNX version of the current owner-baseline model and produces an anomaly score for eligible windows.
+1. **Android Data Collection:** Accelerometer readings and accessibility-based `TAP` and `SCROLL` events are collected while monitoring is enabled and the required Android permissions and services are active.
+2. **Behavioural Feature Engineering & Model Development:** Collected data is cleaned and converted into 10-second windows for offline training, calibration, and cross-participant evaluation.
+3. **On-Device Inference & Screen Protection:** The Android app runs ONNX inference on-device via ONNX Runtime for Android and triggers a lock/blur protection overlay with owner verification (Owner PIN, Fingerprint, or Android Device Lock recovery) when suspicious behaviour is detected.
 
-## Current Implementation
+## Production vs. Experimental Models
 
-### Android Application
+LOWKEY maintains two separate ONNX model pipelines in `app/src/main/assets/` (neither model set is committed to Git):
 
-- Monitoring can be enabled or disabled by the user.
-- Accelerometer readings are collected by the Android monitoring service.
-- The accessibility service records `TAP` and `SCROLL` events in a local SQLite database.
-- Behavioural records are grouped into 10-second windows.
-- A window is evaluated only when it contains at least 30 accelerometer samples and at least one tap or scroll event.
-- The app calculates seven behavioural features and passes them to the ONNX inference engine.
-- Inference results, including anomaly score, threshold and anomaly decision, are currently written to Logcat for testing.
+### 1. Production Baseline: Isolation Forest (Model B)
 
-### Current Model B
+- **Assets:** `lowkey_model_b_compact.onnx` + `lowkey_model_b_onnx_metadata.json`
+- **Engine:** `LowkeyOnnxEngine`
+- **Architecture:** Unsupervised owner-baseline `IsolationForest` (300 estimators) with `StandardScaler` parameters stored in metadata.
+- **Features (7):** `tap_count`, `scroll_count`, `magnitude_mean`, `magnitude_std`, `magnitude_min`, `magnitude_max`, `magnitude_rms`.
+- **Decision rule:** `score_samples < anomaly_threshold` indicates anomalous behaviour.
+- **Status:** Preserved unchanged as the original baseline reference and verified independently via `LowkeyOnnxEngineInstrumentedTest`.
 
-The current Android-integrated model is an Isolation Forest trained on owner-collected behavioural windows.
+### 2. Experimental Candidate: Multi-Participant Random Forest
 
-It uses the following seven features in this exact order:
+- **Assets:** `lowkey_model_b_rf_multi_participant.onnx` + `lowkey_model_b_rf_onnx_metadata.json`
+- **Engine & Feature Pipeline:** `LowkeyRfOnnxEngine`, `EnhancedFeatureCalculator`, and `BehaviourWindowProcessor`
+- **Architecture:** Supervised binary `RandomForestClassifier` (500 trees) taking 22 raw `FLOAT32` features (no external scaler) and outputting `impostor_probability`.
+- **Features (22):** The 7 basic window features plus 4 tap dynamics, 5 scroll dynamics, and 6 motion dynamics features computed over 10-second windows ($\ge 30$ accelerometer samples and $\ge 1$ tap or scroll event).
+- **Decision rule:** `impostor_probability >= impostor_probability_threshold` classifies the window as `SUSPICIOUS`.
+- **Live Integration:** Connected through `MonitoringService` and `SecurityManager` (sticky protection state) to activate `ProtectionOverlayService` (`FLAG_BLUR_BEHIND` + obscuring overlay) until the owner verifies via 4-digit Owner PIN (`PinActivity` / `OwnerAuthManager`), enrolled Fingerprint (`BiometricActivity` / `OwnerBiometricActivity`), or Android Device Lock recovery (`BIOMETRIC_STRONG | DEVICE_CREDENTIAL` / `KeyguardManager`).
 
-1. `tap_count`
-2. `scroll_count`
-3. `magnitude_mean`
-4. `magnitude_std`
-5. `magnitude_min`
-6. `magnitude_max`
-7. `magnitude_rms`
+## Current Implementation & Safeguards
 
-The training script:
-
-- Fits a `StandardScaler` using training data only.
-- Trains an `IsolationForest` with 300 estimators.
-- Uses a fixed random seed for reproducibility.
-- Calibrates the anomaly threshold using the 5th percentile of owner validation scores.
-
-The current decision rule is:
-
-- `score < threshold` means anomalous.
-- `score >= threshold` means not anomalous.
-
-The scaler parameters and anomaly threshold are stored in model metadata and loaded by the Android inference engine.
-
-### Current Limitations
-
-- Model B is an **owner-baseline anomaly detector**, not a supervised identity classifier.
-- An anomaly score is not proof of who is holding the phone.
-- Initial testing with one short, mostly-scroll friend session did not demonstrate reliable impostor detection at the current owner-calibrated threshold.
-- Exploratory additional-feature and session-aggregation experiments have not established a reliable detection rule.
-- More balanced, labelled sessions from the owner and multiple non-owners are required.
-- Model evaluation should split by complete sessions rather than randomly splitting neighbouring windows, to reduce data leakage.
-- Model inference is currently logged for evaluation. Automatic score-to-verification and protection integration remains under development.
-- The protection overlay is a prototype. Its current button is not a substitute for real PIN or biometric authentication.
+- Monitoring cannot be started unless an Owner PIN is configured in **Profile → PIN**.
+- There are no unauthenticated unlock paths on `ProtectionOverlayService`.
+- Forgotten app PIN recovery is gated behind successful Android system device authentication (device PIN, pattern, password, or biometric).
+- Both production Isolation Forest and experimental Random Forest model binaries/metadata remain excluded from Git.
+- Continuous behavioural authentication remains probabilistic and sensitive to task, orientation, and device context; further multi-user physical validation is ongoing.
 
 ## Architecture
 
-The current Android inference pipeline is:
-
 ```text
-User enables monitoring
+User enables monitoring (requires Owner PIN + Accessibility + Overlay permissions)
         |
-        +--> Accelerometer Collector
-        |       |
-        |       +--> Accelerometer Records
-        |
-        +--> Accessibility Service
-                |
-                +--> TAP / SCROLL Events
-                         |
-                         +--> SQLite Database
-
-Accelerometer Records + TAP/SCROLL Counts
-        |
-        v
-BehaviourWindowProcessor
-        |
-        +--> 10-second Window
-        +--> Minimum Sample and Activity Checks
-        +--> Seven Behavioural Features
-        |
-        v
-LowkeyOnnxEngine
-        |
-        +--> StandardScaler Parameters from Metadata
-        +--> ONNX Isolation Forest Inference
-        +--> Anomaly Score and Threshold Comparison
-        |
-        v
-Logcat Diagnostics
-(Current Integration)
+        +--> AccelerometerCollector --------+
+        |                                   v
+        +--> TapMonitoringService ---> TapDatabaseHelper (SQLite WAL)
+                                            |
+                                            v
+                                  BehaviourWindowProcessor (10s window)
+                                            |
+                                  EnhancedFeatureCalculator (22 features)
+                                            |
+                                            v
+                                   LowkeyRfOnnxEngine (ONNX Runtime)
+                                            |
+                                            v
+                                     SecurityManager
+                                      /           \
+                                 GENUINE        SUSPICIOUS
+                                (normal)     (sticky protection)
+                                                    |
+                                                    v
+                                         ProtectionOverlayService
+                                    (Blur + PIN / Biometric / Device Recovery)
 ```
+
+*(The production Isolation Forest pipeline in `LowkeyOnnxEngine` remains separate and unmodified alongside its `lowkey_model_b_compact.onnx` asset.)*
 
 ## Repository Structure
 
 ```text
 Lowkey/
-|
 |-- app/
-|   |
-|   |-- src/
-|       |
+|   `-- src/
 |       |-- main/
-|       |   |
-|       |   |-- java/com/example/lowkey/
-|       |   |   |
-|       |   |   |-- accelerometer/
-|       |   |   |   `-- Accelerometer Collection and Monitoring
-|       |   |   |
-|       |   |   |-- ml/
-|       |   |   |   `-- Window Processing and ONNX Inference
-|       |   |   |
-|       |   |   |-- security/
-|       |   |   |   `-- Security Manager and Protection Overlay
-|       |   |   |
-|       |   |   `-- tap/
-|       |   |       `-- Accessibility TAP/SCROLL Collection
-|       |   |
-|       |   `-- assets/
-|       |       `-- Local ONNX Model Assets (Not Committed)
-|       |
-|       `-- androidTest/
-|           `-- On-Device ONNX Instrumentation Test
-|
-|-- train_model_b.py
-|   `-- Current Model B Training Script
-|
-|-- convert_model_b.py
-|   `-- ONNX Conversion Workflow
-|
-|-- convert_model_b_compact.py
-|   `-- Compact ONNX Export and Verification
-|
-|-- score_friend_model_b.py
-|   `-- Offline Friend-Session Scoring Utility
-|
-|-- audit_model_b_training_ranges.py
-|   `-- Training Range Audit
-|
-|-- audit_model_b_validation_scores.py
-|   `-- Validation Score Audit
-|
+|       |   |-- assets/                         # Private local ONNX assets (NOT committed)
+|       |   `-- java/com/example/lowkey/
+|       |       |-- accelerometer/              # AccelerometerCollector, MonitoringService
+|       |       |-- ml/                         # LowkeyOnnxEngine, LowkeyRfOnnxEngine,
+|       |       |                               # EnhancedFeatureCalculator, BehaviourWindowProcessor
+|       |       |-- security/                   # SecurityManager, ProtectionOverlayService,
+|       |       |                               # OwnerAuthManager, OwnerBiometricActivity
+|       |       `-- tap/                        # TapMonitoringService, TapDatabaseHelper
+|       |-- test/                               # JVM unit tests
+|       `-- androidTest/                        # On-device instrumentation tests
+|-- train_model_b.py / convert_model_b*.py      # Production Isolation Forest scripts
+|-- train_model_b_multi_participant.py          # Experimental RF training & LOPO evaluation
+|-- convert_model_b_rf_to_onnx.py               # Experimental RF ONNX export & parity check
+|-- MODEL_SETUP.md                              # Detailed private asset setup & build guide
 `-- README.md
 ```
 
-Local/private data directories such as `LOWKEY_DATASET/` and `LOWKEY_PROCESSED/` are excluded from the public repository.
+## Setup and Build
 
-## Requirements
+**None of the four ONNX model assets are tracked in Git.** Before building or running inference, obtain the four files privately from the project owner and place them in `app/src/main/assets/` (see [MODEL_SETUP.md](MODEL_SETUP.md) for full details):
 
-- Android Studio with a compatible Android Gradle Plugin and JDK setup. The Android Studio embedded JDK is recommended.
-- Android SDK installed through Android Studio.
-- A physical Android device with an accelerometer for behavioural collection and on-device testing.
-- Python 3 with the packages required by the data preparation, training and conversion scripts.
-
-The Android project uses:
-
-- Kotlin
-- AndroidX
-- SQLite
-- ONNX Runtime for Android
-
-The ONNX Runtime Android dependency is configured through the Gradle version catalog.
-
-## Build and Test the Android App
-
-1. Clone the repository.
-2. Open the project in Android Studio.
-3. Allow Gradle Sync to complete.
-4. Provide the required local ONNX model assets.
-5. Select the `app` run configuration.
-6. Build and run the application on a connected Android device.
+- **Production Isolation Forest:** `lowkey_model_b_compact.onnx`, `lowkey_model_b_onnx_metadata.json`
+- **Experimental Random Forest:** `lowkey_model_b_rf_multi_participant.onnx`, `lowkey_model_b_rf_onnx_metadata.json`
 
 ### Build on Windows PowerShell
 
@@ -186,155 +109,36 @@ The ONNX Runtime Android dependency is configured through the Gradle version cat
 .\gradlew.bat assembleDebug
 ```
 
-### Build on macOS, Linux or Git Bash
+### Build on macOS, Linux, or Git Bash
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-### Run Android Instrumentation Tests on Windows
-
-Connect and authorize a physical Android device, then run:
+### Run Tests
 
 ```powershell
+# JVM unit tests
+.\gradlew.bat testDebugUnitTest
+
+# On-device instrumentation tests (requires physical Android device via USB/ADB)
 .\gradlew.bat connectedDebugAndroidTest
 ```
 
-### Run Android Instrumentation Tests on macOS, Linux or Git Bash
-
-```bash
-./gradlew connectedDebugAndroidTest
-```
-
-The ONNX instrumentation test verifies that the model loads and that a sample inference returns a finite score with the expected threshold.
-
-This is an on-device inference smoke test, not a complete behavioural authentication accuracy evaluation.
-
-## Local Model Assets
-
-The public repository intentionally does **not** include personalized model binaries or metadata.
-
-The following files must be supplied locally for on-device inference:
-
-```text
-app/src/main/assets/
-|
-|-- lowkey_model_b_compact.onnx
-|
-`-- lowkey_model_b_onnx_metadata.json
-```
-
-These files are excluded through `.gitignore`.
-
-To generate compatible assets:
-
-1. Prepare an authorized behavioural dataset.
-2. Generate the required feature CSV.
-3. Train Model B.
-4. Convert the trained model to ONNX.
-5. Generate and verify the matching ONNX metadata.
-6. Place both files in `app/src/main/assets/`.
-
-Expected feature file:
-
-```text
-LOWKEY_PROCESSED/features/lowkey_ml_features.csv
-```
-
-### Training and Conversion Commands
-
-```bash
-python train_model_b.py
-
-python convert_model_b.py
-
-python convert_model_b_compact.py
-```
-
-Check the output paths printed by the conversion scripts.
-
-The metadata must correspond to the exact ONNX model and contain:
-
-- Expected seven-feature order
-- StandardScaler means
-- StandardScaler scales
-- Anomaly threshold
-- Minimum accelerometer sample count
-
-Do not combine an ONNX model with metadata from a different training run.
-
-> Without these local assets, the Android source can be inspected and the project may compile, but `LowkeyOnnxEngine` cannot initialise for inference. The ONNX instrumentation test also requires these assets.
-
-## Training and Evaluation Workflow
-
-The current training script expects a locally prepared feature CSV:
-
-```text
-LOWKEY_PROCESSED/features/lowkey_ml_features.csv
-```
-
-`train_model_b.py` currently uses a date-specific chronological split:
-
-| Dataset | Usage |
-|---|---|
-| 28 October 2026 | Training |
-| First 70% of 29 October 2026 | Training |
-| Remaining 30% of 29 October 2026 | Validation and threshold calibration |
-| 30 October 2026 | Holdout evaluation |
-
-This split is specific to the dataset used during development.
-
-Anyone using a different dataset must update the date ranges and verify that training, validation and holdout contain suitable non-empty sessions.
-
-Adjacent windows from the same session should not be randomly distributed between training and evaluation sets.
-
-The friend-scoring and audit scripts are offline analysis utilities. They require locally collected, authorized datasets and cannot be fully executed using the public repository alone.
+*(On macOS/Linux/Git Bash, replace `.\gradlew.bat` with `./gradlew`.)*
 
 ## Privacy and Data Handling
 
-Behavioural interaction and motion traces can be sensitive.
+LOWKEY strictly excludes all private and identifiable artifacts from the public repository via `.gitignore`:
 
-LOWKEY excludes the following from the public repository:
+- Both Isolation Forest and Random Forest `.onnx` binaries and metadata `.json` files
+- ONNX parity test vectors (`rf_onnx_parity_vectors.json`)
+- Raw and processed behavioural recordings (`LOWKEY_DATASET/`, `LOWKEY_PROCESSED/`, `imposter_data/`, `friend_test_*/`)
+- Local CSV, SQLite `.db`, `.pkl`, and `.png` exports
+- User PINs, account passwords, and device logs
 
-- Raw behavioural recordings
-- Processed personal datasets
-- SQLite database exports
-- Training and evaluation CSV files
-- Personalized ONNX model binaries
-- Personalized model metadata
-
-Data handling guidelines:
-
-- Keep raw recordings and processed behavioural datasets in restricted local storage.
-- Do not commit another person's behavioural data without explicit informed permission.
-- Do not publish logs containing identifiable activity.
-- Do not upload personalized model binaries or metadata to the public repository.
-- Enable monitoring and accessibility collection only with the device user's knowledge and consent.
-- Review `git status` before every commit.
-
-The `.gitignore` file contains exclusions for local datasets, CSV/DB exports, processed data and personalized ONNX assets.
-
-## Development Status
-
-LOWKEY is an ongoing academic research prototype.
-
-The current development focus includes:
-
-- Improving the quality and balance of owner/non-owner data collection.
-- Evaluating supervised identity-classification approaches against the existing owner-baseline anomaly detector.
-- Investigating additional behavioural features.
-- Evaluating session-level detection strategies.
-- Validating proposed approaches on separate sessions and multiple participants.
-- Connecting a validated detection strategy to the authentication and protection flow.
-
-Any proposed detection strategy must be evaluated for both impostor detection and genuine-owner false rejection before integration.
+Always run `git status` before committing to ensure no private models, datasets, or credentials are staged.
 
 ## Disclaimer
 
-LOWKEY is intended for academic research and experimentation.
-
-Behavioural signals are probabilistic and may vary with device orientation, applications, tasks, accessibility-event availability and collection conditions.
-
-The current prototype has not been demonstrated to reliably distinguish arbitrary users.
-
-Do not rely on LOWKEY as the sole mechanism for protecting a device, account or sensitive information.
+LOWKEY is intended exclusively for academic research and experimentation. Behavioural signals vary across tasks, posture, device hardware, and usage conditions. Do not rely on LOWKEY as the sole security mechanism protecting a device, account, or sensitive data.

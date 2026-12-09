@@ -1,35 +1,29 @@
-
 package com.example.lowkey.ml
 
 import android.content.Context
 import android.util.Log
-
 import com.example.lowkey.accelerometer.BehaviourRecord
 import com.example.lowkey.tap.TapDatabaseHelper
-
 import java.util.TreeMap
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
-
-import kotlin.math.sqrt
 
 class BehaviourWindowProcessor(
     context: Context,
     private val onInferenceResult: (
         Long,
         Long,
-        LowkeyBehaviourFeatures,
-        LowkeyInferenceResult
+        LowkeyEnhancedBehaviourFeatures,
+        LowkeyRfInferenceResult
     ) -> Unit = { _, _, _, _ -> }
 ) : AutoCloseable {
 
     companion object {
         private const val TAG = "LOWKEY_ML"
-
+        private const val RF_TAG = "LOWKEY_RF"
         private const val WINDOW_SIZE_MS = 10_000L
         private const val WINDOW_GRACE_MS = 1_000L
-
         private const val MINIMUM_ACCELEROMETER_SAMPLES = 30
     }
 
@@ -42,10 +36,10 @@ class BehaviourWindowProcessor(
     private val closed = AtomicBoolean(false)
 
     private val accelerometerWindows =
-        TreeMap<Long, MutableList<Double>>()
+        TreeMap<Long, MutableList<BehaviourRecord>>()
 
     private lateinit var tapDatabaseHelper: TapDatabaseHelper
-    private lateinit var onnxEngine: LowkeyOnnxEngine
+    private lateinit var rfOnnxEngine: LowkeyRfOnnxEngine
 
     private var initializationFailed = false
 
@@ -57,26 +51,17 @@ class BehaviourWindowProcessor(
         executor.execute {
             try {
                 tapDatabaseHelper = TapDatabaseHelper(appContext)
-
-                onnxEngine = LowkeyOnnxEngine(appContext)
-
+                rfOnnxEngine = LowkeyRfOnnxEngine(appContext)
                 Log.i(
                     TAG,
-                    "Behaviour processor initialized successfully"
+                    "RF behaviour processor initialized (22 features, threshold=${rfOnnxEngine.threshold})"
                 )
-
             } catch (e: Exception) {
                 initializationFailed = true
-
                 if (::tapDatabaseHelper.isInitialized) {
                     tapDatabaseHelper.close()
                 }
-
-                Log.e(
-                    TAG,
-                    "Failed to initialize behaviour processor",
-                    e
-                )
+                Log.e(TAG, "Failed to initialize RF behaviour processor", e)
             }
         }
     }
@@ -89,190 +74,109 @@ class BehaviourWindowProcessor(
                 if (closed.get() || initializationFailed) {
                     return@execute
                 }
-
                 collectRecord(record)
             }
-
         } catch (e: RejectedExecutionException) {
-            Log.w(
-                TAG,
-                "Record ignored because processor is closing"
-            )
+            Log.w(TAG, "Record ignored because processor is closing")
         }
     }
 
     private fun collectRecord(record: BehaviourRecord) {
-        val x = record.x.toDouble()
-        val y = record.y.toDouble()
-        val z = record.z.toDouble()
-
-        val magnitude = sqrt(x * x + y * y + z * z)
-
-        if (!magnitude.isFinite()) {
-            Log.w(TAG, "Invalid acceleration magnitude ignored")
+        if (!record.x.isFinite() || !record.y.isFinite() || !record.z.isFinite()) {
+            Log.w(TAG, "Invalid accelerometer sample ignored")
             return
         }
 
         val windowStart =
-            Math.floorDiv(record.timestamp, WINDOW_SIZE_MS) *
-                    WINDOW_SIZE_MS
+            Math.floorDiv(record.timestamp, WINDOW_SIZE_MS) * WINDOW_SIZE_MS
 
         accelerometerWindows
             .getOrPut(windowStart) { mutableListOf() }
-            .add(magnitude)
+            .add(record)
 
         val completedWindows = accelerometerWindows.keys
             .filter { start ->
-                start + WINDOW_SIZE_MS + WINDOW_GRACE_MS <=
-                        record.timestamp
+                start + WINDOW_SIZE_MS + WINDOW_GRACE_MS <= record.timestamp
             }
 
         for (start in completedWindows) {
-            val samples = accelerometerWindows.remove(start)
-                ?: continue
-
-            evaluateWindow(
-                windowStart = start,
-                samples = samples
-            )
+            val samples = accelerometerWindows.remove(start) ?: continue
+            evaluateWindow(windowStart = start, records = samples)
         }
     }
 
     private fun evaluateWindow(
         windowStart: Long,
-        samples: List<Double>
+        records: List<BehaviourRecord>
     ) {
         val windowEnd = windowStart + WINDOW_SIZE_MS
 
         try {
-            if (samples.size < MINIMUM_ACCELEROMETER_SAMPLES) {
+            if (records.size < MINIMUM_ACCELEROMETER_SAMPLES) {
                 Log.d(
                     TAG,
-                    "Window skipped: insufficient samples=${samples.size}"
+                    "Window [$windowStart, $windowEnd) skipped: insufficient accel samples=${records.size}"
                 )
                 return
             }
 
-            val counts = tapDatabaseHelper.getEventCountsBetween(
+            val touchEvents = tapDatabaseHelper.getEventsBetween(
                 startTimestamp = windowStart,
                 endTimestamp = windowEnd
             )
-
-            val tapCount = counts.first
-            val scrollCount = counts.second
-
-            if (tapCount == 0 && scrollCount == 0) {
+            if (touchEvents.isEmpty()) {
                 Log.d(
                     TAG,
-                    "Window skipped: no touch activity"
+                    "Window [$windowStart, $windowEnd) skipped: no tap or scroll activity"
                 )
                 return
             }
 
-            val features = calculateFeatures(
-                tapCount = tapCount,
-                scrollCount = scrollCount,
-                samples = samples
+            val previousTapTimestamp =
+                tapDatabaseHelper.getLastTapTimestampBefore(windowStart)
+
+            val features = EnhancedFeatureCalculator.compute(
+                touchEvents = touchEvents,
+                previousTapTimestampMs = previousTapTimestamp,
+                accelRecords = records,
+                minimumAccelerometerSamples = rfOnnxEngine.minimumAccelerometerSamples
             )
 
-            // Diagnostic output: exact seven values sent to Model B.
-            Log.i(
-                TAG,
-                """
-                MODEL INPUT FEATURES
-                tap_count=${features.tapCount}
-                scroll_count=${features.scrollCount}
-                magnitude_mean=${features.magnitudeMean}
-                magnitude_std=${features.magnitudeStd}
-                magnitude_min=${features.magnitudeMin}
-                magnitude_max=${features.magnitudeMax}
-                magnitude_rms=${features.magnitudeRms}
-                accelerometer_sample_count=${features.accelerometerSampleCount}
-                """.trimIndent()
-            )
-
-            val result = onnxEngine.predict(features)
+            if (features == null) {
+                Log.d(
+                    TAG,
+                    "Window [$windowStart, $windowEnd) skipped: ineligible after cleaning (accel=${records.size}, touch=${touchEvents.size})"
+                )
+                return
+            }
 
             Log.i(
-                TAG,
-                """
-                INFERENCE COMPLETED
-                Window start=$windowStart
-                Window end=$windowEnd
-                Anomaly score=${result.anomalyScore}
-                Threshold=${result.anomalyThreshold}
-                Anomalous=${result.isAnomalous}
-                """.trimIndent()
+                RF_TAG,
+                "Feature window generated [$windowStart, $windowEnd): " +
+                    "taps=${features.tapCount.toInt()}, scrolls=${features.scrollCount.toInt()}, " +
+                    "acc_samples=${features.accelerometerSampleCount}, " +
+                    "mag_mean=${"%.4f".format(features.magnitudeMean)}, " +
+                    "diff_abs_mean=${"%.5f".format(features.accMagnitudeDiffAbsMean)}, " +
+                    "scroll_disp_mean=${"%.2f".format(features.scrollDisplacementMeanPx)}"
             )
 
-            onInferenceResult(
-                windowStart,
-                windowEnd,
-                features,
-                result
+            val result = rfOnnxEngine.predict(features)
+            val predictionLabel = if (result.isSuspicious) "SUSPICIOUS" else "GENUINE"
+
+            Log.i(
+                RF_TAG,
+                "Impostor probability=${"%.6f".format(result.impostorProbability)} " +
+                    "(threshold=${result.threshold})"
+            )
+            Log.i(
+                RF_TAG,
+                "Prediction=$predictionLabel [$windowStart, $windowEnd)"
             )
 
+            onInferenceResult(windowStart, windowEnd, features, result)
         } catch (e: Exception) {
-            Log.e(
-                TAG,
-                "Failed to evaluate window starting at $windowStart",
-                e
-            )
+            Log.e(TAG, "Failed to evaluate window starting at $windowStart", e)
         }
-    }
-
-    private fun calculateFeatures(
-        tapCount: Int,
-        scrollCount: Int,
-        samples: List<Double>
-    ): LowkeyBehaviourFeatures {
-
-        val count = samples.size
-
-        var sum = 0.0
-        var squaredSum = 0.0
-        var minimum = Double.MAX_VALUE
-        var maximum = -Double.MAX_VALUE
-
-        for (value in samples) {
-            sum += value
-            squaredSum += value * value
-
-            if (value < minimum) {
-                minimum = value
-            }
-
-            if (value > maximum) {
-                maximum = value
-            }
-        }
-
-        val mean = sum / count
-
-        // Sample standard deviation: ddof = 1.
-        var squaredDifferences = 0.0
-
-        for (value in samples) {
-            val difference = value - mean
-            squaredDifferences += difference * difference
-        }
-
-        val standardDeviation = sqrt(
-            squaredDifferences / (count - 1)
-        )
-
-        val rms = sqrt(squaredSum / count)
-
-        return LowkeyBehaviourFeatures(
-            tapCount = tapCount.toDouble(),
-            scrollCount = scrollCount.toDouble(),
-            magnitudeMean = mean,
-            magnitudeStd = standardDeviation,
-            magnitudeMin = minimum,
-            magnitudeMax = maximum,
-            magnitudeRms = rms,
-            accelerometerSampleCount = count
-        )
     }
 
     override fun close() {
@@ -283,28 +187,17 @@ class BehaviourWindowProcessor(
         try {
             executor.execute {
                 accelerometerWindows.clear()
-
-                if (::onnxEngine.isInitialized) {
-                    onnxEngine.close()
+                if (::rfOnnxEngine.isInitialized) {
+                    rfOnnxEngine.close()
                 }
-
                 if (::tapDatabaseHelper.isInitialized) {
                     tapDatabaseHelper.close()
                 }
-
-                Log.i(
-                    TAG,
-                    "Behaviour processor closed"
-                )
+                Log.i(TAG, "Behaviour processor closed")
             }
-
             executor.shutdown()
-
         } catch (e: RejectedExecutionException) {
-            Log.w(
-                TAG,
-                "Processor was already shutting down"
-            )
+            Log.w(TAG, "Processor was already shutting down")
         }
     }
 }

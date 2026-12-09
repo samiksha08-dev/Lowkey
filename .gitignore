@@ -53,3 +53,13 @@ app/src/main/assets/lowkey_model_b_compact.onnx
 # Experimental participant data - never upload
 friend_test_2026-11-12/
 friend_test_new/
+
+# Private participant behavioural datasets
+/imposter_data/
+/friend_test_2026-11-12/
+/friend_test_new/
+
+# Private Random Forest model artifacts
+/app/src/main/assets/lowkey_model_b_rf_multi_participant.onnx
+/app/src/main/assets/lowkey_model_b_rf_onnx_metadata.json
+/app/src/androidTest/assets/rf_onnx_parity_vectors.json
