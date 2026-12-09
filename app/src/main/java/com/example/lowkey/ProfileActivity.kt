@@ -6,9 +6,11 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.edit
+import com.example.lowkey.theme.ThemeManager
 
 class ProfileActivity : AppCompatActivity() {
+
+    private lateinit var appearanceStatusView: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,6 +38,12 @@ class ProfileActivity : AppCompatActivity() {
         val biometricRow =
             findViewById<LinearLayout>(R.id.rowBiometric)
 
+        val appearanceRow =
+            findViewById<LinearLayout>(R.id.rowAppearance)
+
+        appearanceStatusView =
+            findViewById(R.id.tvAppearanceStatus)
+
         val editProfile =
             findViewById<Button>(R.id.btnEditProfile)
 
@@ -61,6 +69,7 @@ class ProfileActivity : AppCompatActivity() {
 
         detailName.text = name
         detailEmail.text = email
+        refreshAppearanceStatus()
 
         // HOME
         homeTab.setOnClickListener {
@@ -96,6 +105,14 @@ class ProfileActivity : AppCompatActivity() {
             )
         }
 
+        // ACCESSIBILITY & APPEARANCE
+        appearanceRow.setOnClickListener {
+
+            startActivity(
+                Intent(this, AppearanceActivity::class.java)
+            )
+        }
+
         // CHANGE PASSWORD
         changePassword.setOnClickListener {
 
@@ -122,6 +139,19 @@ class ProfileActivity : AppCompatActivity() {
 
             startActivity(intent)
             finish()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshAppearanceStatus()
+    }
+
+    private fun refreshAppearanceStatus() {
+        appearanceStatusView.text = if (ThemeManager.isDarkModeEnabled(this)) {
+            "Dark Mode  ›"
+        } else {
+            "Light Mode  ›"
         }
     }
 }

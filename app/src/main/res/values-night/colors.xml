@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark Mode Charcoal/Blue-Grey Visual Identity -->
+    <color name="screen_background">#0E1520</color>
+    <color name="surface_card">#16202E</color>
+    <color name="surface_elevated">#1D2A3B</color>
+    <color name="surface_input">#16202E</color>
+    <color name="stroke_subtle">#2A394D</color>
+    <color name="divider_color">#263548</color>
+    <color name="progress_track">#263548</color>
+    <color name="popup_background">#1B2736</color>
+    <color name="avatar_bg">#1D3145</color>
+
+    <color name="primary_text">#F1F5F9</color>
+    <color name="secondary_text">#9AAEC4</color>
+
+    <color name="accent_blue">#5BA8DB</color>
+    <color name="accent_blue_soft">#1A2F44</color>
+    <color name="accent_blue_stroke">#2E4D6B</color>
+
+    <color name="primary_button_bg">#2374AB</color>
+    <color name="button_text">#FFFFFF</color>
+    <color name="button_secondary">#1B2736</color>
+
+    <color name="status_positive">#4ADE80</color>
+    <color name="status_warning">#FCA5A5</color>
+    <color name="danger_surface">#2D1D24</color>
+
+    <color name="glow_start">#404EA3D8</color>
+    <color name="glow_center">#184EA3D8</color>
+
+    <color name="shield_fill">#17283A</color>
+    <color name="shield_stroke">#5BA8DB</color>
+    <color name="shield_inner_stroke">#3B7EA8</color>
+    <color name="shield_orbit">#263C52</color>
+</resources>
