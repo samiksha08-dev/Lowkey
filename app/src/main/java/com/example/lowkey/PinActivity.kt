@@ -4,9 +4,13 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.text.method.HideReturnsTransformationMethod
+import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,9 +28,13 @@ class PinActivity : AppCompatActivity() {
 
     private lateinit var tvTitle: TextView
     private lateinit var tvSubtitle: TextView
+    private lateinit var layoutCurrentPin: LinearLayout
     private lateinit var etCurrentPin: EditText
     private lateinit var etPin: EditText
     private lateinit var etConfirmPin: EditText
+    private lateinit var btnToggleCurrentPin: ImageButton
+    private lateinit var btnTogglePin: ImageButton
+    private lateinit var btnToggleConfirmPin: ImageButton
     private lateinit var btnSavePin: Button
     private lateinit var btnRecoverPin: Button
 
@@ -54,11 +62,19 @@ class PinActivity : AppCompatActivity() {
 
         tvTitle = findViewById(R.id.tvPinTitle)
         tvSubtitle = findViewById(R.id.tvPinSubtitle)
+        layoutCurrentPin = findViewById(R.id.layoutCurrentPin)
         etCurrentPin = findViewById(R.id.etCurrentPin)
         etPin = findViewById(R.id.etPin)
         etConfirmPin = findViewById(R.id.etConfirmPin)
+        btnToggleCurrentPin = findViewById(R.id.btnToggleCurrentPin)
+        btnTogglePin = findViewById(R.id.btnTogglePin)
+        btnToggleConfirmPin = findViewById(R.id.btnToggleConfirmPin)
         btnSavePin = findViewById(R.id.btnSavePin)
         btnRecoverPin = findViewById(R.id.btnRecoverPin)
+
+        setupPinVisibilityToggle(etCurrentPin, btnToggleCurrentPin)
+        setupPinVisibilityToggle(etPin, btnTogglePin)
+        setupPinVisibilityToggle(etConfirmPin, btnToggleConfirmPin)
 
         incomingRecoveryToken = intent.getStringExtra(EXTRA_RECOVERY_TOKEN)
         deviceRecoveryVerified =
@@ -126,6 +142,7 @@ class PinActivity : AppCompatActivity() {
                 tvTitle.text = "Set Owner PIN"
                 tvSubtitle.text =
                     "Create a 4-digit security PIN used to unlock LOWKEY protection."
+                layoutCurrentPin.visibility = View.GONE
                 etCurrentPin.visibility = View.GONE
                 btnRecoverPin.visibility = View.GONE
                 etPin.hint = "Enter 4-digit PIN"
@@ -137,6 +154,7 @@ class PinActivity : AppCompatActivity() {
                 tvTitle.text = "Reset Owner PIN"
                 tvSubtitle.text =
                     "Device identity verified. Enter your new 4-digit Owner PIN."
+                layoutCurrentPin.visibility = View.GONE
                 etCurrentPin.visibility = View.GONE
                 btnRecoverPin.visibility = View.GONE
                 etPin.hint = "Enter new 4-digit PIN"
@@ -148,6 +166,7 @@ class PinActivity : AppCompatActivity() {
                 tvTitle.text = "Update Owner PIN"
                 tvSubtitle.text =
                     "Verify your current PIN, or verify your Android device lock to reset a forgotten PIN."
+                layoutCurrentPin.visibility = View.VISIBLE
                 etCurrentPin.visibility = View.VISIBLE
                 btnRecoverPin.visibility = if (OwnerAuthManager.isDeviceCredentialAvailable(this)) {
                     View.VISIBLE
@@ -224,6 +243,44 @@ class PinActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
+        }
+    }
+
+    private fun setupPinVisibilityToggle(
+        editText: EditText,
+        toggleButton: ImageButton
+    ) {
+        var isVisible = false
+        editText.transformationMethod = PasswordTransformationMethod.getInstance()
+        toggleButton.setImageResource(R.drawable.ic_visibility_off)
+        toggleButton.contentDescription = getString(R.string.show_pin)
+
+        toggleButton.setOnClickListener {
+            isVisible = !isVisible
+
+            val selectionStart = editText.selectionStart
+            val selectionEnd = editText.selectionEnd
+
+            editText.transformationMethod = if (isVisible) {
+                HideReturnsTransformationMethod.getInstance()
+            } else {
+                PasswordTransformationMethod.getInstance()
+            }
+
+            val textLength = editText.text?.length ?: 0
+            if (selectionStart >= 0 && selectionEnd >= 0) {
+                editText.setSelection(
+                    selectionStart.coerceAtMost(textLength),
+                    selectionEnd.coerceAtMost(textLength)
+                )
+            }
+
+            toggleButton.setImageResource(
+                if (isVisible) R.drawable.ic_visibility else R.drawable.ic_visibility_off
+            )
+            toggleButton.contentDescription = getString(
+                if (isVisible) R.string.hide_pin else R.string.show_pin
+            )
         }
     }
 

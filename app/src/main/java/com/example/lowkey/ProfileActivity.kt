@@ -1,3 +1,4 @@
+
 package com.example.lowkey
 
 import android.content.Intent
@@ -10,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.edit
 import com.example.lowkey.security.OwnerAuthManager
 import com.example.lowkey.theme.ThemeManager
+import com.google.firebase.auth.FirebaseAuth
 
 class ProfileActivity : AppCompatActivity() {
 
@@ -39,47 +41,70 @@ class ProfileActivity : AppCompatActivity() {
             MODE_PRIVATE
         )
 
-        val name = preferences.getString("name", "User")
-        val email = preferences.getString("email", "Not available")
+        val firebaseUser = FirebaseAuth.getInstance().currentUser
+
+        val name = preferences.getString(
+            "name",
+            firebaseUser?.displayName ?: "User"
+        )
+
+        val email = firebaseUser?.email
+            ?: preferences.getString("email", "Not available")
 
         profileName.text = name
         profileEmail.text = email
         detailName.text = name
         detailEmail.text = email
 
+        // HOME NAVIGATION
         findViewById<TextView>(R.id.profileNavHome).setOnClickListener {
             startActivity(Intent(this, DashboardActivity::class.java))
             finish()
         }
 
+        // OWNER PIN
         pinRow.setOnClickListener {
             startActivity(Intent(this, PinActivity::class.java))
         }
 
+        // BIOMETRIC SETTINGS
         biometricRow.setOnClickListener {
             startActivity(Intent(this, BiometricActivity::class.java))
         }
 
+        // APPEARANCE SETTINGS
         appearanceRow.setOnClickListener {
             startActivity(Intent(this, AppearanceActivity::class.java))
         }
 
+        // EDIT PROFILE
         findViewById<Button>(R.id.btnEditProfile).setOnClickListener {
             startActivity(Intent(this, EditProfileActivity::class.java))
         }
 
+        // CHANGE PASSWORD
         findViewById<Button>(R.id.btnChangePassword).setOnClickListener {
             startActivity(Intent(this, ChangePasswordActivity::class.java))
         }
 
+        // FIREBASE LOGOUT
         findViewById<Button>(R.id.btnLogout).setOnClickListener {
+
+            FirebaseAuth.getInstance().signOut()
+
+            // Clear account session and any legacy plaintext password.
+            // Keep Owner PIN, biometric and appearance preferences intact.
             preferences.edit {
                 putBoolean("isLoggedIn", false)
+                remove("password")
             }
 
             val intent = Intent(this, MainActivity::class.java)
+
             intent.flags =
-                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TASK
+
             startActivity(intent)
             finish()
         }
@@ -89,13 +114,17 @@ class ProfileActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+
         if (::pinStatusView.isInitialized) {
             refreshAllStatuses()
         }
     }
 
     private fun refreshAllStatuses() {
-        pinStatusView.text = if (OwnerAuthManager.hasOwnerPin(this)) {
+
+        val hasOwnerPin = OwnerAuthManager.hasOwnerPin(this)
+
+        pinStatusView.text = if (hasOwnerPin) {
             "Configured  ›"
         } else {
             "Not set  ›"
@@ -103,14 +132,18 @@ class ProfileActivity : AppCompatActivity() {
 
         pinStatusView.setTextColor(
             Color.parseColor(
-                if (OwnerAuthManager.hasOwnerPin(this)) "#67E8D5"
+                if (hasOwnerPin) "#67E8D5"
                 else "#FFB4AB"
             )
         )
 
         biometricStatusView.text = when {
-            OwnerAuthManager.isFingerprintUnlockReady(this) -> "Enabled  ›"
-            OwnerAuthManager.isBiometricEnabled(this) -> "Unavailable  ›"
+            OwnerAuthManager.isFingerprintUnlockReady(this) ->
+                "Enabled  ›"
+
+            OwnerAuthManager.isBiometricEnabled(this) ->
+                "Unavailable  ›"
+
             else -> "Not set  ›"
         }
 

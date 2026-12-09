@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "720835614291",
+    "project_id": "lowkey-75a23",
+    "storage_bucket": "lowkey-75a23.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:720835614291:android:5a285ad06a2ffea29958a6",
+        "android_client_info": {
+          "package_name": "com.example.lowkey"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBayWFzk1ng3LaHlFixZ_16M19x_WXAizo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

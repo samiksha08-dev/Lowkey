@@ -8,7 +8,6 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.util.Log
 import android.widget.Button
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -39,12 +38,6 @@ class DashboardActivity : AppCompatActivity() {
     private lateinit var tvScrollCount: TextView
     private lateinit var monitoringSwitchView: SwitchCompat
     private lateinit var monitoringStateView: TextView
-    private lateinit var confidenceScoreView: TextView
-    private lateinit var verificationStatusView: TextView
-    private lateinit var protectedAppsView: TextView
-    private lateinit var alertsView: TextView
-    private lateinit var todayChecksView: TextView
-    private lateinit var progressConfidenceView: ProgressBar
 
     private fun isTapAccessibilityServiceEnabled(): Boolean {
         val expectedService = ComponentName(
@@ -216,13 +209,6 @@ class DashboardActivity : AppCompatActivity() {
         val greeting = findViewById<TextView>(R.id.tvGreeting)
         val monitoringState = findViewById<TextView>(R.id.tvMonitoringState)
         val monitoringSwitch = findViewById<SwitchCompat>(R.id.switchMonitoring)
-        val confidenceScore = findViewById<TextView>(R.id.tvConfidenceScore)
-        val verificationStatus = findViewById<TextView>(R.id.tvVerificationStatus)
-        val protectedApps = findViewById<TextView>(R.id.tvProtectedApps)
-        val alerts = findViewById<TextView>(R.id.tvAlerts)
-        val todayChecks = findViewById<TextView>(R.id.tvTodayChecks)
-        val progressConfidence =
-            findViewById<ProgressBar>(R.id.progressConfidence)
         val navProfile = findViewById<TextView>(R.id.navProfile)
 
         tvTapCount = findViewById(R.id.tvTapCount)
@@ -230,12 +216,6 @@ class DashboardActivity : AppCompatActivity() {
 
         monitoringStateView = monitoringState
         monitoringSwitchView = monitoringSwitch
-        confidenceScoreView = confidenceScore
-        verificationStatusView = verificationStatus
-        protectedAppsView = protectedApps
-        alertsView = alerts
-        todayChecksView = todayChecks
-        progressConfidenceView = progressConfidence
 
         val preferences = getSharedPreferences(
             PREFS_NAME,
@@ -254,13 +234,7 @@ class DashboardActivity : AppCompatActivity() {
 
         updateDashboard(
             enabled = isMonitoring,
-            monitoringState = monitoringState,
-            confidenceScore = confidenceScore,
-            verificationStatus = verificationStatus,
-            protectedApps = protectedApps,
-            alerts = alerts,
-            todayChecks = todayChecks,
-            progressConfidence = progressConfidence
+            monitoringState = monitoringState
         )
 
         refreshTapScrollCounts()
@@ -356,13 +330,7 @@ class DashboardActivity : AppCompatActivity() {
 
             updateDashboard(
                 enabled = checked,
-                monitoringState = monitoringState,
-                confidenceScore = confidenceScore,
-                verificationStatus = verificationStatus,
-                protectedApps = protectedApps,
-                alerts = alerts,
-                todayChecks = todayChecks,
-                progressConfidence = progressConfidence
+                monitoringState = monitoringState
             )
         }
 
@@ -431,13 +399,7 @@ class DashboardActivity : AppCompatActivity() {
             monitoringSwitchView.isChecked = savedMonitoring
             updateDashboard(
                 enabled = savedMonitoring,
-                monitoringState = monitoringStateView,
-                confidenceScore = confidenceScoreView,
-                verificationStatus = verificationStatusView,
-                protectedApps = protectedAppsView,
-                alerts = alertsView,
-                todayChecks = todayChecksView,
-                progressConfidence = progressConfidenceView
+                monitoringState = monitoringStateView
             )
         }
 
@@ -543,41 +505,18 @@ class DashboardActivity : AppCompatActivity() {
 
     private fun updateDashboard(
         enabled: Boolean,
-        monitoringState: TextView,
-        confidenceScore: TextView,
-        verificationStatus: TextView,
-        protectedApps: TextView,
-        alerts: TextView,
-        todayChecks: TextView,
-        progressConfidence: ProgressBar
+        monitoringState: TextView
     ) {
         if (enabled) {
-
             monitoringState.text = "ON"
             monitoringState.setTextColor(
                 ContextCompat.getColor(this, R.color.status_positive)
             )
-
-            confidenceScore.text = "92%"
-            verificationStatus.text = "✓ User Verified"
-            protectedApps.text = "3"
-            alerts.text = "0"
-            todayChecks.text = "24"
-            progressConfidence.progress = 92
-
         } else {
-
             monitoringState.text = "OFF"
             monitoringState.setTextColor(
                 ContextCompat.getColor(this, R.color.secondary_text)
             )
-
-            confidenceScore.text = "--"
-            verificationStatus.text = "Not yet available"
-            protectedApps.text = "0"
-            alerts.text = "0"
-            todayChecks.text = "0"
-            progressConfidence.progress = 0
         }
     }
 
