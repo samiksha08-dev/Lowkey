@@ -125,6 +125,7 @@
                 android:layout_marginTop="25dp"
                 android:background="@drawable/bg_primary_button"
                 android:backgroundTint="@null"
+                app:backgroundTint="@null"
                 android:elevation="3dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
