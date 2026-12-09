@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Lowkey</string>
+    <string name="accessibility_service_description">Monitors tap and scroll interaction rhythm for continuous owner authentication. When system background blur is unavailable, captures a single temporary in-memory screenshot immediately before displaying the lock overlay so the background can be blurred; never saved, logged, or uploaded, and respects FLAG_SECURE screens.</string>
 </resources>

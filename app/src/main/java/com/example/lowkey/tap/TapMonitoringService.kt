@@ -7,10 +7,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 
 class TapMonitoringService : AccessibilityService() {
 
@@ -19,6 +25,80 @@ class TapMonitoringService : AccessibilityService() {
 
         const val ACTION_DISABLE_ACCESSIBILITY =
             "com.example.lowkey.action.DISABLE_TAP_ACCESSIBILITY"
+
+        @Volatile
+        private var activeInstance: TapMonitoringService? = null
+
+        fun isScreenshotCaptureAvailable(): Boolean {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && activeInstance != null
+        }
+
+        /**
+         * Captures a single screenshot in memory for the protection overlay blur fallback.
+         * Respects Android FLAG_SECURE restrictions and never logs or persists screen content.
+         */
+        fun captureSingleScreenshot(onComplete: (Bitmap?) -> Unit) {
+            val mainHandler = Handler(Looper.getMainLooper())
+            val service = activeInstance
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || service == null) {
+                mainHandler.post { onComplete(null) }
+                return
+            }
+
+            captureScreenshotApi30(service, mainHandler, onComplete)
+        }
+
+        @RequiresApi(Build.VERSION_CODES.R)
+        private fun captureScreenshotApi30(
+            service: TapMonitoringService,
+            mainHandler: Handler,
+            onComplete: (Bitmap?) -> Unit
+        ) {
+            try {
+                service.takeScreenshot(
+                    Display.DEFAULT_DISPLAY,
+                    ContextCompat.getMainExecutor(service),
+                    object : TakeScreenshotCallback {
+                        override fun onSuccess(screenshot: ScreenshotResult) {
+                            var softwareBitmap: Bitmap? = null
+                            var hardwareBitmap: Bitmap? = null
+                            val buffer = screenshot.hardwareBuffer
+                            try {
+                                hardwareBitmap = Bitmap.wrapHardwareBuffer(
+                                    buffer,
+                                    screenshot.colorSpace
+                                )
+                                if (hardwareBitmap != null) {
+                                    softwareBitmap = hardwareBitmap.copy(
+                                        Bitmap.Config.ARGB_8888,
+                                        false
+                                    )
+                                }
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Screenshot conversion failed: ${e.javaClass.simpleName}")
+                                softwareBitmap?.recycle()
+                                softwareBitmap = null
+                            } finally {
+                                hardwareBitmap?.recycle()
+                                try {
+                                    buffer.close()
+                                } catch (_: Exception) {
+                                }
+                            }
+                            onComplete(softwareBitmap)
+                        }
+
+                        override fun onFailure(errorCode: Int) {
+                            Log.w(TAG, "Screenshot fallback unavailable (code=$errorCode)")
+                            onComplete(null)
+                        }
+                    }
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "Screenshot request rejected: ${e.javaClass.simpleName}")
+                mainHandler.post { onComplete(null) }
+            }
+        }
     }
 
     private lateinit var tapRepository: TapRepository
@@ -39,6 +119,7 @@ class TapMonitoringService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        activeInstance = this
 
         tapRepository = TapRepository(this)
 
@@ -192,7 +273,18 @@ class TapMonitoringService : AccessibilityService() {
         Log.d(TAG, "Monitoring interrupted")
     }
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+
         if (disableReceiverRegistered) {
             try {
                 unregisterReceiver(disableReceiver)

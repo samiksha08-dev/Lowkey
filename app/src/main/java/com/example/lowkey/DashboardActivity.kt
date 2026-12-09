@@ -288,8 +288,11 @@ class DashboardActivity : AppCompatActivity() {
                 AlertDialog.Builder(this)
                     .setTitle("Enable Tap Behaviour Monitoring")
                     .setMessage(
-                        "LOWKEY needs Accessibility permission " +
-                                "to collect tap and scroll behaviour.\n\n" +
+                        "LOWKEY needs Accessibility permission to:\n\n" +
+                                "• Collect tap and scroll interaction timing.\n" +
+                                "• Capture a single temporary in-memory screenshot " +
+                                "before displaying the lock overlay when system blur is unavailable " +
+                                "(never saved, logged, or uploaded; respects secure windows).\n\n" +
                                 "Please follow these steps:\n\n" +
                                 "1. Tap Open Settings.\n" +
                                 "2. Open Installed apps or Installed services.\n" +
