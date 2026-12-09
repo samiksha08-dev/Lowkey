@@ -10,29 +10,46 @@
     android:background="@color/screen_background">
 
     <TextView
+        android:id="@+id/tvPinTitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="30dp"
-        android:text="Set PIN"
+        android:text="Set Owner PIN"
         android:textColor="@color/primary_text"
         android:textSize="28sp"
         android:textStyle="bold" />
 
     <TextView
-        android:layout_width="wrap_content"
+        android:id="@+id/tvPinSubtitle"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Create a 4-digit security PIN."
+        android:text="Create a 4-digit security PIN used to unlock LOWKEY protection."
         android:textColor="@color/secondary_text"
         android:textSize="14sp" />
+
+    <EditText
+        android:id="@+id/etCurrentPin"
+        android:layout_width="match_parent"
+        android:layout_height="58dp"
+        android:layout_marginTop="24dp"
+        android:background="@drawable/bg_input"
+        android:hint="Enter current 4-digit PIN"
+        android:inputType="numberPassword"
+        android:maxLength="4"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:textColor="@color/primary_text"
+        android:textColorHint="@color/secondary_text"
+        android:visibility="gone" />
 
     <EditText
         android:id="@+id/etPin"
         android:layout_width="match_parent"
         android:layout_height="58dp"
-        android:layout_marginTop="30dp"
+        android:layout_marginTop="20dp"
         android:background="@drawable/bg_input"
-        android:hint="Enter PIN"
+        android:hint="Enter 4-digit PIN"
         android:inputType="numberPassword"
         android:maxLength="4"
         android:paddingStart="20dp"
@@ -46,7 +63,7 @@
         android:layout_height="58dp"
         android:layout_marginTop="16dp"
         android:background="@drawable/bg_input"
-        android:hint="Confirm PIN"
+        android:hint="Confirm 4-digit PIN"
         android:inputType="numberPassword"
         android:maxLength="4"
         android:paddingStart="20dp"
@@ -65,5 +82,17 @@
         android:text="SAVE PIN"
         android:textColor="@color/button_text"
         android:textStyle="bold" />
+
+    <Button
+        android:id="@+id/btnRecoverPin"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_secondary_button"
+        android:backgroundTint="@null"
+        android:text="FORGOT PIN? VERIFY DEVICE LOCK"
+        android:textColor="@color/accent_blue"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
 </LinearLayout>

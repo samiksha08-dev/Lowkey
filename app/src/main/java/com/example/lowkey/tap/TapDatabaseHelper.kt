@@ -10,6 +10,10 @@ import android.util.Log
 class TapDatabaseHelper(context: Context) :
     SQLiteOpenHelper(context, "lowkey_taps.db", null, 3) {
 
+    init {
+        setWriteAheadLoggingEnabled(true)
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -182,6 +186,68 @@ class TapDatabaseHelper(context: Context) :
             } else {
                 Pair(0, 0)
             }
+        }
+    }
+
+    fun getEventsBetween(
+        startTimestamp: Long,
+        endTimestamp: Long
+    ): List<TapEvent> {
+        require(endTimestamp > startTimestamp) {
+            "End timestamp must be greater than start timestamp"
+        }
+
+        val events = mutableListOf<TapEvent>()
+        val cursor = readableDatabase.rawQuery(
+            """
+            SELECT timestamp, x_position, y_position,
+                   duration_ms, event_type,
+                   scroll_x, scroll_y,
+                   scroll_delta_x, scroll_delta_y,
+                   max_scroll_x, max_scroll_y
+            FROM tap_events
+            WHERE timestamp >= ? AND timestamp < ?
+            ORDER BY timestamp ASC, id ASC
+            """.trimIndent(),
+            arrayOf(
+                startTimestamp.toString(),
+                endTimestamp.toString()
+            )
+        )
+
+        cursor.use {
+            while (it.moveToNext()) {
+                events.add(
+                    TapEvent(
+                        timestamp = it.getLong(0),
+                        xPosition = if (it.isNull(1)) null else it.getFloat(1),
+                        yPosition = if (it.isNull(2)) null else it.getFloat(2),
+                        durationMs = if (it.isNull(3)) null else it.getLong(3),
+                        eventType = it.getString(4),
+                        scrollX = if (it.isNull(5)) null else it.getInt(5),
+                        scrollY = if (it.isNull(6)) null else it.getInt(6),
+                        scrollDeltaX = if (it.isNull(7)) null else it.getInt(7),
+                        scrollDeltaY = if (it.isNull(8)) null else it.getInt(8),
+                        maxScrollX = if (it.isNull(9)) null else it.getInt(9),
+                        maxScrollY = if (it.isNull(10)) null else it.getInt(10)
+                    )
+                )
+            }
+        }
+        return events
+    }
+
+    fun getLastTapTimestampBefore(timestamp: Long): Long? {
+        val cursor = readableDatabase.rawQuery(
+            """
+            SELECT MAX(timestamp)
+            FROM tap_events
+            WHERE UPPER(TRIM(event_type)) = 'TAP' AND timestamp < ?
+            """.trimIndent(),
+            arrayOf(timestamp.toString())
+        )
+        return cursor.use {
+            if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
         }
     }
 }

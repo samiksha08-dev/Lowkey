@@ -57,6 +57,10 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".BiometricActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".ChangePasswordActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
@@ -75,6 +79,12 @@
         <service
             android:name=".security.ProtectionOverlayService"
             android:exported="false" />
+        <activity
+            android:name=".security.OwnerBiometricActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Lowkey" />
         <service
             android:name=".tap.TapMonitoringService"
             android:label="Tap Behaviour Monitoring"
