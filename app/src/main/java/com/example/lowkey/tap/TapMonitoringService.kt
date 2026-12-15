@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
-import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -76,7 +75,6 @@ class TapMonitoringService : AccessibilityService() {
                                 }
                             } catch (e: Exception) {
                                 Log.w(TAG, "Screenshot conversion failed: ${e.javaClass.simpleName}")
-                                softwareBitmap?.recycle()
                                 softwareBitmap = null
                             } finally {
                                 hardwareBitmap?.recycle()
@@ -123,17 +121,25 @@ class TapMonitoringService : AccessibilityService() {
 
         tapRepository = TapRepository(this)
 
-        val info = serviceInfo
+        val info = serviceInfo ?: AccessibilityServiceInfo()
 
         info.eventTypes =
             AccessibilityEvent.TYPE_VIEW_CLICKED or
-                    AccessibilityEvent.TYPE_VIEW_SCROLLED or
-                    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                    AccessibilityEvent.TYPE_VIEW_LONG_CLICKED or
+                    AccessibilityEvent.TYPE_VIEW_SCROLLED
 
         info.feedbackType =
             AccessibilityServiceInfo.FEEDBACK_GENERIC
 
-        info.notificationTimeout = 100
+        // Include views marked not important for accessibility and secondary interactive windows
+        // (such as dialogs and menus) so in-app taps are delivered without package filtering.
+        info.flags =
+            AccessibilityServiceInfo.DEFAULT or
+                    AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
+                    AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+
+        info.packageNames = null
+        info.notificationTimeout = 0L
 
         setServiceInfo(info)
 
@@ -146,17 +152,12 @@ class TapMonitoringService : AccessibilityService() {
         if (disableReceiverRegistered) return
 
         val filter = IntentFilter(ACTION_DISABLE_ACCESSIBILITY)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(
-                disableReceiver,
-                filter,
-                Context.RECEIVER_NOT_EXPORTED
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(disableReceiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            this,
+            disableReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
 
         disableReceiverRegistered = true
 
@@ -164,7 +165,7 @@ class TapMonitoringService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
+        if (event == null || !::tapRepository.isInitialized) return
 
         val enabled = getSharedPreferences(
             "LowkeyUser",
@@ -174,65 +175,55 @@ class TapMonitoringService : AccessibilityService() {
         // Never save events while master monitoring is OFF.
         if (!enabled) return
 
+        val epochTimestamp = System.currentTimeMillis()
+
         when (event.eventType) {
-
-            AccessibilityEvent.TYPE_VIEW_CLICKED -> {
-                handleTap(event)
-            }
-
-            AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
-                handleScroll(event)
-            }
-
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
-                // No database record needed.
-            }
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> handleTap(epochTimestamp)
+            AccessibilityEvent.TYPE_VIEW_LONG_CLICKED -> handleLongPress(epochTimestamp)
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> handleScroll(event, epochTimestamp)
+            else -> Unit
         }
     }
 
-    private fun handleTap(event: AccessibilityEvent) {
-        var x: Float? = null
-        var y: Float? = null
-
-        val node = event.source
-
-        if (node != null) {
-            try {
-                val bounds = Rect()
-                node.getBoundsInScreen(bounds)
-
-                if (!bounds.isEmpty) {
-                    x = (bounds.left + bounds.right) / 2f
-                    y = (bounds.top + bounds.bottom) / 2f
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Could not read tap bounds", e)
-            } finally {
-                node.recycle()
-            }
-        }
-
+    private fun handleTap(timestampMs: Long) {
         try {
+            // Accessibility click events do not expose genuine raw touchscreen coordinates
+            // or touch hold duration, and we must not inspect view text/node contents.
             val result = tapRepository.saveTap(
                 TapEvent(
-                    timestamp = System.currentTimeMillis(),
-                    xPosition = x,
-                    yPosition = y,
+                    timestamp = timestampMs,
+                    xPosition = null,
+                    yPosition = null,
                     durationMs = null,
                     eventType = "TAP"
                 )
             )
 
-            Log.d(
-                TAG,
-                "Tap saved: x=$x, y=$y, rowId=$result"
-            )
+            Log.d(TAG, "Tap saved: rowId=$result")
         } catch (e: Exception) {
             Log.e(TAG, "Could not save tap event", e)
         }
     }
 
-    private fun handleScroll(event: AccessibilityEvent) {
+    private fun handleLongPress(timestampMs: Long) {
+        try {
+            val result = tapRepository.saveTap(
+                TapEvent(
+                    timestamp = timestampMs,
+                    xPosition = null,
+                    yPosition = null,
+                    durationMs = null,
+                    eventType = "LONG_PRESS"
+                )
+            )
+
+            Log.d(TAG, "Long press saved: rowId=$result")
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not save long press event", e)
+        }
+    }
+
+    private fun handleScroll(event: AccessibilityEvent, timestampMs: Long) {
         try {
             val deltaX = if (
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
@@ -244,7 +235,7 @@ class TapMonitoringService : AccessibilityService() {
 
             val result = tapRepository.saveTap(
                 TapEvent(
-                    timestamp = System.currentTimeMillis(),
+                    timestamp = timestampMs,
                     xPosition = null,
                     yPosition = null,
                     durationMs = null,

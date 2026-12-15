@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.util.Log
 
 class TapDatabaseHelper(context: Context) :
-    SQLiteOpenHelper(context, "lowkey_taps.db", null, 3) {
+    SQLiteOpenHelper(context, "lowkey_taps.db", null, 4) {
 
     init {
         setWriteAheadLoggingEnabled(true)
@@ -29,7 +29,8 @@ class TapDatabaseHelper(context: Context) :
                 scroll_delta_x INTEGER,
                 scroll_delta_y INTEGER,
                 max_scroll_x INTEGER,
-                max_scroll_y INTEGER
+                max_scroll_y INTEGER,
+                event_source TEXT
             )
             """.trimIndent()
         )
@@ -54,6 +55,23 @@ class TapDatabaseHelper(context: Context) :
             db.execSQL("ALTER TABLE tap_events ADD COLUMN max_scroll_x INTEGER")
             db.execSQL("ALTER TABLE tap_events ADD COLUMN max_scroll_y INTEGER")
         }
+
+        if ((oldVersion < 4) && !hasEventSourceColumn(db)) {
+            db.execSQL("ALTER TABLE tap_events ADD COLUMN event_source TEXT")
+        }
+    }
+
+    private fun hasEventSourceColumn(db: SQLiteDatabase): Boolean {
+        db.rawQuery("PRAGMA table_info(tap_events)", null).use { cursor ->
+            val nameIndex = cursor.getColumnIndex("name")
+            if (nameIndex < 0) return false
+            while (cursor.moveToNext()) {
+                if (cursor.getString(nameIndex).equals("event_source", ignoreCase = true)) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     fun insertTap(event: TapEvent): Long {
