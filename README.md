@@ -8,7 +8,7 @@ LOWKEY is an Android research prototype that explores continuous behavioural aut
 
 LOWKEY combines three main components:
 
-1. **Android data collection:** Accelerometer readings and accessibility-based `TAP` and `SCROLL` events are collected while monitoring is enabled and the required Android permissions and services are active.
+1. **Android data collection:** Accelerometer readings and passive `AccessibilityService` interaction events (`TYPE_VIEW_CLICKED` → `TAP`, `TYPE_VIEW_LONG_CLICKED` → `LONG_PRESS`, and `TYPE_VIEW_SCROLLED` → `SCROLL`) are collected while monitoring is enabled and the required Android permissions and services are active. Event availability depends on each application's accessibility support.
 2. **Behavioural feature engineering and model development:** Collected data is cleaned and transformed into time-windowed features for training and offline evaluation.
 3. **On-device inference:** The Android app contains an ONNX inference path for the current owner-baseline Isolation Forest model.
 
@@ -19,7 +19,11 @@ The research goal is to assess whether behavioural interaction and motion patter
 - Login, signup, dashboard and profile flows.
 - Monitoring can be switched ON/OFF by the user.
 - Accelerometer readings are collected by the monitoring service and written to `accelerometer_data.csv` in the app's private files directory.
-- The accessibility service records `TAP` and `SCROLL` events in the local SQLite database `lowkey_taps.db`.
+- The `AccessibilityService` (`TapMonitoringService`) does not configure an explicit package-name allowlist (`packageNames = null`) and records supported accessibility interaction events into the local SQLite database `lowkey_taps.db` when monitoring is ON:
+    - `TYPE_VIEW_CLICKED` → `TAP`
+    - `TYPE_VIEW_LONG_CLICKED` → `LONG_PRESS`
+    - `TYPE_VIEW_SCROLLED` → `SCROLL`
+- Event capture relies solely on passive `AccessibilityService` callbacks (without touchscreen interception), so actual event availability depends on application accessibility support and Android platform restrictions.
 - Behaviour is processed in 10-second windows.
 - A window is eligible for inference only when it has at least 30 accelerometer samples and at least one tap or scroll event.
 - The current Model B feature vector contains seven features:
@@ -140,7 +144,7 @@ User enables monitoring
         |
         +--> Accessibility Service
                 |
-                +--> TAP / SCROLL Events
+                +--> TAP / LONG_PRESS / SCROLL Events
                          |
                          +--> SQLite Database
 
@@ -247,6 +251,12 @@ The Android project uses Kotlin, AndroidX, SQLite and ONNX Runtime for Android.
 
 The ONNX instrumentation test is an on-device inference smoke test: it checks model loading and a sample inference result. It is **not** a complete behavioural-authentication accuracy evaluation.
 
+### Observed interaction recording check (Samsung Galaxy M15)
+
+Manual on-device checks on the Samsung Galaxy M15 test device verified that supported `AccessibilityService` interactions inside apps are recorded in `lowkey_taps.db` as `TAP` (`TYPE_VIEW_CLICKED`), `LONG_PRESS` (`TYPE_VIEW_LONG_CLICKED`), and `SCROLL` (`TYPE_VIEW_SCROLLED`) rows while monitoring is ON. The service checks the monitoring state before saving events, though OFF-state runtime behaviour has not been separately tested in this check.
+
+These observations reflect supported accessibility UI events only and **do not** constitute complete physical-touch coverage (for example, individual soft-keyboard key presses and custom non-accessible touch surfaces are not captured as `TAP` records).
+
 ## 9. Local Model Assets
 
 The public repository intentionally excludes personalized model binaries and metadata. The following files must be supplied locally for the current on-device inference path:
@@ -305,6 +315,13 @@ Guidelines:
 - Enable monitoring and accessibility collection only with the device user's knowledge and consent.
 - Review `git status` before every commit.
 
+### Interaction Recording Privacy and Limitations
+
+- **No typed content or credentials:** LOWKEY does not subscribe to text-change events and never collects typed characters, passwords, PINs, or text-field contents.
+- **Third-party keyboard visibility:** Individual key presses from third-party soft keyboards (such as Gboard or Samsung Keyboard) are not reliably exposed through public `AccessibilityService` APIs and are not fabricated from text changes.
+- **Unavailable raw touch metrics:** Public `AccessibilityService` click and long-click events do not provide physical touchscreen coordinates or press duration (`x_position`, `y_position`, and `duration_ms` remain `null` rather than using synthetic node-center values or disruptive touch interception).
+- **Incomplete physical-touch coverage:** Because capture depends on application accessibility support and avoids touchscreen interception, LOWKEY cannot guarantee recording every physical touchscreen tap.
+
 The `.gitignore` contains exclusions for local datasets, CSV/DB exports, processed data and personalized ONNX assets.
 
 ## 11. Development Status
@@ -313,7 +330,7 @@ The `.gitignore` contains exclusions for local datasets, CSV/DB exports, process
 |---|---|
 | Android monitoring ON/OFF | Implemented |
 | Accelerometer collection | Implemented; P03 raw export copied |
-| Accessibility TAP/SCROLL collection | Implemented; P03 database export copied |
+| Accessibility TAP/LONG_PRESS/SCROLL collection | Implemented via passive `AccessibilityService`; P03 database export copied |
 | 10-second window processing | Implemented |
 | Seven-feature Model B pipeline | Implemented |
 | Isolation Forest training and ONNX conversion | Completed for current baseline |
